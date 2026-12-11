@@ -1023,6 +1023,7 @@
               row.classList.add("is-selected");
               if (youtubeReady) {
                 youtubePlayer.seekTo(caption.start, true);
+                youtubePlayer.playVideo();
               } else {
                 youtubeFallback.hidden = false;
               }
