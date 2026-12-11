@@ -379,6 +379,16 @@
         align-items: center;
       }
 
+      .filler-details summary {
+        display: list-item;
+        width: fit-content;
+        min-height: 44px;
+        padding: 12px 4px;
+        cursor: pointer;
+        color: var(--accent-strong);
+        font-size: 0.9rem;
+      }
+
       .dictionary-entry {
         display: grid;
         gap: 8px;
@@ -1024,6 +1034,9 @@
       }
 
       function attachFillerCandidates(textCell, textArea) {
+        const details = document.createElement("details");
+        details.className = "filler-details";
+        const summary = document.createElement("summary");
         const panel = document.createElement("div");
         panel.className = "filler-actions";
         panel.setAttribute("role", "group");
@@ -1032,13 +1045,11 @@
         function refresh() {
           const candidates = findFillerCandidates(textArea.value);
           panel.replaceChildren();
-          panel.hidden = candidates.length === 0;
-          if (!candidates.length) return;
-
-          const label = document.createElement("span");
-          label.className = "hint";
-          label.textContent = "フィラー候補";
-          panel.append(label);
+          const count = candidates.reduce((total, candidate) => total + candidate.count, 0);
+          details.hidden = count === 0;
+          if (!count) details.open = false;
+          summary.textContent = `フィラー候補（${count}箇所）`;
+          if (!details.open) return;
           candidates.forEach(({ word, start, end, count }) => {
             const remove = document.createElement("button");
             remove.type = "button";
@@ -1057,7 +1068,9 @@
           if (!event.isComposing) refresh();
         });
         textArea.addEventListener("compositionend", refresh);
-        textCell.append(panel);
+        details.addEventListener("toggle", refresh);
+        details.append(summary, panel);
+        textCell.append(details);
         refresh();
       }
 
