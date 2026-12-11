@@ -347,6 +347,10 @@
         min-height: 76px;
       }
 
+      .workspace-help {
+        display: none;
+      }
+
       @media (orientation: landscape) and (min-width: 680px) {
         .editing-workspace .shell {
           grid-template:
@@ -357,6 +361,18 @@
         .editing-workspace #youtube-player iframe {
           height: auto;
           max-height: 100%;
+        }
+
+        .editing-workspace .workspace-help {
+          display: block;
+          margin-top: 10px;
+          padding-inline: 4px;
+          font-size: 0.8rem;
+        }
+
+        .workspace-help ol {
+          margin: 4px 0 0;
+          padding-inline-start: 1.4em;
         }
       }
 
@@ -539,6 +555,11 @@
             <button id="open-editor" type="submit">編集を開く</button>
           </div>
           <p id="status" class="status" role="status" hidden></p>
+          <p class="hint">
+            <strong>字幕ファイルの用意</strong><br />
+            パソコンのChromeでYouTube動画を開き、YouTube Summary（Glasp）の「字幕（Transcript）」タブで
+            ダウンロードアイコン（↓）を押し、「.srt」を選びます。保存したSRTを上の「字幕ファイル」で選んでください。
+          </p>
         </form>
 
         <div class="panel stack preview-panel">
@@ -549,6 +570,14 @@
               <p id="youtube-error" class="status error" role="status" hidden></p>
             </div>
             <a id="youtube-fallback" target="_blank" rel="noopener" hidden>YouTubeで開く</a>
+            <aside class="workspace-help hint" aria-label="字幕エディタの使い方">
+              <strong>使い方</strong>
+              <ol>
+                <li>右の時刻ボタンを押すと、その字幕の位置から再生できます。</li>
+                <li>本文をタップして修正します。「フィラー候補」が出たら、開いて確認しながら削除できます。</li>
+                <li>右上の「SRTを書き出し」で編集結果を保存します。</li>
+              </ol>
+            </aside>
           </div>
           <div class="download-actions">
             <button id="back-to-input" class="secondary" type="button">読み込みに戻る</button>
