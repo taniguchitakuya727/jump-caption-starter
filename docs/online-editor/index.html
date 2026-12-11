@@ -321,7 +321,7 @@
         margin: 0;
       }
 
-      .editing-workspace .editor-grid .actions,
+      .editing-workspace .editor-grid > .stack > .actions,
       .editing-workspace #editor-help {
         display: none;
       }
@@ -347,6 +347,34 @@
           height: auto;
           max-height: 100%;
         }
+      }
+
+      .dictionary-actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        margin-top: 6px;
+      }
+
+      .dictionary-actions button {
+        max-width: 100%;
+        min-height: 44px;
+        overflow-wrap: anywhere;
+      }
+
+      .dictionary-entry {
+        display: grid;
+        gap: 8px;
+        margin-top: 8px;
+      }
+
+      .dictionary-entry input {
+        width: 100%;
+        min-height: 44px;
+        padding: 8px;
+        border: 1px solid var(--line);
+        border-radius: 6px;
+        font-size: 16px;
       }
 
       .seek-button {
@@ -936,6 +964,144 @@
         return score;
       }
 
+      const dictionaryKey = "jump-caption-correction-dictionary-v1";
+      let correctionDictionary = loadCorrectionDictionary();
+
+      function loadCorrectionDictionary() {
+        try {
+          const entries = JSON.parse(localStorage.getItem(dictionaryKey) || "[]");
+          return entries.filter((entry) =>
+            typeof entry?.from === "string" && entry.from &&
+            typeof entry?.to === "string" && entry.to && entry.from !== entry.to
+          );
+        } catch {
+          return [];
+        }
+      }
+
+      function changedText(before, after) {
+        const original = Array.from(before);
+        const revised = Array.from(after);
+        let start = 0;
+        let originalEnd = original.length;
+        let revisedEnd = revised.length;
+        while (start < originalEnd && start < revisedEnd && original[start] === revised[start]) start += 1;
+        while (originalEnd > start && revisedEnd > start && original[originalEnd - 1] === revised[revisedEnd - 1]) {
+          originalEnd -= 1;
+          revisedEnd -= 1;
+        }
+        return {
+          from: original.slice(start, originalEnd).join("").trim(),
+          to: revised.slice(start, revisedEnd).join("").trim(),
+        };
+      }
+
+      function correctionCandidates(text) {
+        return correctionDictionary
+          .filter(({ from }) => text.includes(from))
+          .sort((a, b) => b.from.length - a.from.length)
+          .slice(0, 5);
+      }
+
+      function attachDictionary(textCell, textArea, caption) {
+        let original = caption.text;
+        const actions = document.createElement("div");
+        actions.className = "dictionary-actions";
+        actions.setAttribute("aria-label", "変換候補");
+        actions.hidden = true;
+        const entry = document.createElement("form");
+        entry.className = "dictionary-entry";
+        entry.hidden = true;
+        entry.innerHTML = `
+          <label>修正前<input name="from" required /></label>
+          <label>修正後<input name="to" required /></label>
+          <div class="actions">
+            <button type="submit">登録</button>
+            <button type="button" class="secondary">キャンセル</button>
+          </div>
+          <p class="hint" role="status">このブラウザの辞書に保存します。</p>
+        `;
+        const fromInput = entry.elements.namedItem("from");
+        const toInput = entry.elements.namedItem("to");
+        const message = entry.querySelector("[role=status]");
+
+        function refresh() {
+          actions.replaceChildren();
+          if (caption.text !== original) {
+            const learn = document.createElement("button");
+            learn.type = "button";
+            learn.className = "secondary";
+            learn.textContent = "この修正を辞書に登録";
+            learn.addEventListener("click", () => {
+              const { from, to } = changedText(original, caption.text);
+              fromInput.value = from;
+              toInput.value = to;
+              message.textContent = "このブラウザの辞書に保存します。単語の範囲は調整できます。";
+              entry.hidden = false;
+              fromInput.focus();
+            });
+            actions.append(learn);
+          }
+          correctionCandidates(caption.text).forEach(({ from, to }) => {
+            const candidate = document.createElement("button");
+            candidate.type = "button";
+            candidate.className = "secondary";
+            candidate.textContent = `${from} → ${to}`;
+            candidate.addEventListener("click", () => {
+              const start = caption.text.indexOf(from);
+              if (start < 0) return;
+              textArea.value = caption.text.slice(0, start) + to + caption.text.slice(start + from.length);
+              caption.text = textArea.value;
+              const originalStart = original.indexOf(from);
+              if (originalStart >= 0) {
+                original = original.slice(0, originalStart) + to + original.slice(originalStart + from.length);
+              }
+              entry.hidden = true;
+              updateOverlay();
+              textArea.focus();
+              textArea.setSelectionRange(start + to.length, start + to.length);
+              refresh();
+            });
+            actions.append(candidate);
+          });
+          actions.hidden = actions.childElementCount === 0;
+        }
+
+        entry.addEventListener("submit", (event) => {
+          event.preventDefault();
+          const from = fromInput.value.trim();
+          const to = toInput.value.trim();
+          if (!from || !to || from === to) {
+            message.textContent = "修正前と修正後に、異なる表記を入力してください。";
+            return;
+          }
+
+          const next = [{ from, to }, ...correctionDictionary.filter((item) => item.from !== from || item.to !== to)];
+          try {
+            localStorage.setItem(dictionaryKey, JSON.stringify(next));
+          } catch {
+            message.textContent = "このブラウザでは辞書を保存できませんでした。";
+            return;
+          }
+          correctionDictionary = next;
+          original = caption.text;
+          entry.hidden = true;
+          textArea.focus();
+          refresh();
+        });
+        entry.querySelector("button[type=button]").addEventListener("click", () => {
+          entry.hidden = true;
+          textArea.focus();
+        });
+        textArea.addEventListener("focus", refresh);
+        textArea.addEventListener("input", (event) => {
+          if (!event.isComposing) refresh();
+        });
+        textArea.addEventListener("compositionend", refresh);
+        textCell.append(actions, entry);
+        refresh();
+      }
+
       function renderRows() {
         normalizeCaptions();
         editorEmpty.hidden = captions.length > 0;
@@ -1005,6 +1171,9 @@
             updateOverlay();
           });
           textCell.append(textArea);
+          textArea.addEventListener("focus", () => {
+            attachDictionary(textCell, textArea, caption);
+          }, { once: true });
 
           row.addEventListener("click", (event) => {
             if (youtubeContainer.hidden && (event.target === row || event.target === numberCell)) {
