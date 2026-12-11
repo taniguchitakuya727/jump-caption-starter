@@ -360,17 +360,23 @@
         }
       }
 
-      .dictionary-actions {
+      .dictionary-actions,
+      .filler-actions {
         display: flex;
         flex-wrap: wrap;
         gap: 6px;
         margin-top: 6px;
       }
 
-      .dictionary-actions button {
+      .dictionary-actions button,
+      .filler-actions button {
         max-width: 100%;
         min-height: 44px;
         overflow-wrap: anywhere;
+      }
+
+      .filler-actions {
+        align-items: center;
       }
 
       .dictionary-entry {
@@ -959,7 +965,7 @@
               entry.hidden = true;
               textArea.focus();
               textArea.setSelectionRange(start + to.length, start + to.length);
-              refresh();
+              textArea.dispatchEvent(new Event("input", { bubbles: true }));
             });
             actions.append(candidate);
           });
@@ -998,6 +1004,60 @@
         });
         textArea.addEventListener("compositionend", refresh);
         textCell.append(actions, entry);
+        refresh();
+      }
+
+      function findFillerCandidates(text) {
+        const pattern = /(^|[\s、，,。！？!?「（(])(?:(え[ー〜～]+と?|あ[ー〜～]+|う[ー〜～]+ん?|ん[ー〜～]+|えっと[ー〜～]*|ええと[ー〜～]*|うーむ)|(ええ|え|あの[ー〜～]*|その[ー〜～]+|まあ|うん|はい)(?=$|[\s、，,。！？!?」）)]))/gu;
+        const candidates = new Map();
+        for (const match of text.matchAll(pattern)) {
+          const word = match[2] ?? match[3];
+          const candidate = candidates.get(word);
+          if (candidate) {
+            candidate.count += 1;
+            continue;
+          }
+          const start = match.index + match[1].length;
+          candidates.set(word, { word, start, end: start + word.length, count: 1 });
+        }
+        return [...candidates.values()];
+      }
+
+      function attachFillerCandidates(textCell, textArea) {
+        const panel = document.createElement("div");
+        panel.className = "filler-actions";
+        panel.setAttribute("role", "group");
+        panel.setAttribute("aria-label", "フィラー候補");
+
+        function refresh() {
+          const candidates = findFillerCandidates(textArea.value);
+          panel.replaceChildren();
+          panel.hidden = candidates.length === 0;
+          if (!candidates.length) return;
+
+          const label = document.createElement("span");
+          label.className = "hint";
+          label.textContent = "フィラー候補";
+          panel.append(label);
+          candidates.forEach(({ word, start, end, count }) => {
+            const remove = document.createElement("button");
+            remove.type = "button";
+            remove.className = "secondary";
+            remove.textContent = `「${word}」を削除${count > 1 ? `（${count}箇所中1箇所）` : ""}`;
+            remove.addEventListener("click", () => {
+              const following = textArea.value.slice(end).match(/^[、，,]?[ \t　]*/u)[0];
+              textArea.setRangeText("", start, end + following.length, "end");
+              textArea.dispatchEvent(new Event("input", { bubbles: true }));
+            });
+            panel.append(remove);
+          });
+        }
+
+        textArea.addEventListener("input", (event) => {
+          if (!event.isComposing) refresh();
+        });
+        textArea.addEventListener("compositionend", refresh);
+        textCell.append(panel);
         refresh();
       }
 
@@ -1066,6 +1126,7 @@
             caption.text = textArea.value;
           });
           textCell.append(textArea);
+          attachFillerCandidates(textCell, textArea);
           textArea.addEventListener("focus", () => {
             attachDictionary(textCell, textArea, caption);
           }, { once: true });
