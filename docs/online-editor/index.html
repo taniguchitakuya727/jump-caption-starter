@@ -537,8 +537,8 @@
             <input id="subtitle-file" type="file" accept=".srt,.json,.txt" />
           </label>
           <label>
-            <span>テキスト貼り付け</span>
-            <textarea id="plain-text" placeholder="YouTubeのURL・時刻を含む文字起こしを、そのまま貼り付けられます。"></textarea>
+            <span>YouTube Summaryの字幕、または文字起こしテキスト</span>
+            <textarea id="plain-text" placeholder="YouTube Summaryでコピーした字幕を、URLと時刻ごと貼り付けてください。"></textarea>
           </label>
           <div class="timing-row">
             <label>
@@ -555,9 +555,9 @@
             <button id="clear-all" class="danger" type="button">クリア</button>
           </div>
           <p class="hint">
-            YouTubeのリンクを開き、SRTを選ぶと、字幕の時刻から動画の該当箇所へ移動できます。
+            YouTube Summaryでコピーした字幕は、そのまま貼り付けるか、TXTファイルで開けます。
           </p>
-          <div id="status" class="status" role="status">文章を直すには、まず上の「字幕ファイル」でSRTを選んでください。</div>
+          <div id="status" class="status" role="status">字幕ファイルを選ぶか、コピーした字幕を貼り付けてください。</div>
           <div>
             <button id="go-to-editor" type="button" hidden>字幕の編集を開く</button>
           </div>
@@ -594,7 +594,7 @@
               <button id="split-row" class="secondary" type="button">分割</button>
               <button id="merge-row" class="secondary" type="button">結合</button>
             </div>
-            <p id="editor-empty" class="hint">SRTを選ぶと、ここに書き換えられる字幕が表示されます。</p>
+            <p id="editor-empty" class="hint">字幕を読み込むと、ここに書き換えられる文章が表示されます。</p>
             <p id="editor-help" class="hint" hidden>本文をタップすると書き換えられます。時刻ボタンで該当箇所を聞き直せます。</p>
           </div>
           <div class="table-wrap">
@@ -881,6 +881,13 @@
         }));
       }
 
+      function readTranscriptText(text) {
+        const transcript = parseYouTubeTranscript(text);
+        if (!transcript) return splitPlainTextIntoCaptions(text);
+        openYouTube(transcript.id);
+        return transcript.segments;
+      }
+
       function splitPlainTextIntoCaptions(text) {
         const maxChars = Math.max(8, Number(charsPerCaption.value) || 28);
         const duration = Math.max(1, Number(secondsPerCaption.value) || 3);
@@ -1097,7 +1104,7 @@
         updateOverlay();
         setStatus(captions.length
           ? "字幕の時刻を押すと、その箇所へ移動できます。"
-          : "字幕ファイル（SRT）を選んでください。");
+          : "字幕ファイルを選ぶか、コピーした字幕を貼り付けてください。");
         showEditor();
       });
 
@@ -1120,7 +1127,7 @@
             const videoId = file.name.match(/^youtube-([\w-]{11})-transcript\.srt$/i)?.[1];
             if (videoId && !youtubeUrl.value) openYouTube(videoId);
           } else {
-            captions = splitPlainTextIntoCaptions(text);
+            captions = readTranscriptText(text);
           }
           selectedIndex = 0;
           renderRows();
@@ -1133,15 +1140,11 @@
       });
 
       loadTextButton.addEventListener("click", () => {
-        const transcript = parseYouTubeTranscript(plainText.value);
-        if (transcript) openYouTube(transcript.id);
-        captions = transcript?.segments ?? splitPlainTextIntoCaptions(plainText.value);
+        captions = readTranscriptText(plainText.value);
         selectedIndex = 0;
         renderRows();
         updateOverlay();
-        setStatus(transcript
-          ? `${captions.length} 件の段落を読み込みました。下の時刻を押すと聞き直せます。`
-          : `貼り付けテキストから ${captions.length} 件の字幕を作りました。`);
+        setStatus(`貼り付けたテキストから ${captions.length} 件の字幕を読み込みました。`);
         showEditor();
       });
 
