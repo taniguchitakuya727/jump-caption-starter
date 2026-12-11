@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Jump Caption Online Subtitle Editor</title>
+    <title>字幕エディタ</title>
     <style>
       :root {
         color-scheme: light;
@@ -78,15 +78,6 @@
         margin-bottom: 24px;
       }
 
-      .eyebrow {
-        margin: 0;
-        color: var(--accent-strong);
-        font-size: 0.82rem;
-        font-weight: 800;
-        letter-spacing: 0;
-        text-transform: uppercase;
-      }
-
       h1,
       h2,
       h3,
@@ -109,13 +100,6 @@
       h3 {
         margin-bottom: 10px;
         font-size: 0.95rem;
-      }
-
-      .lead {
-        max-width: 760px;
-        margin: 0;
-        color: var(--muted);
-        line-height: 1.7;
       }
 
       .grid {
@@ -246,6 +230,33 @@
         font-size: 16px;
       }
 
+      body:not(.show-editor) .shell {
+        width: min(100% - 24px, 560px);
+      }
+
+      body:not(.show-editor) .grid {
+        display: block;
+      }
+
+      body:not(.show-editor) .preview-panel,
+      body:not(.show-editor) #subtitle-editor,
+      .show-editor header,
+      .show-editor .input-panel,
+      .show-editor:not(.youtube-mode) .media-region,
+      .show-editor:not(.youtube-mode) .preview-heading {
+        display: none;
+      }
+
+      .show-editor:not(.youtube-mode) .grid {
+        display: block;
+      }
+
+      #youtube-url,
+      #subtitle-file {
+        min-height: 44px;
+        font-size: 16px;
+      }
+
       #back-to-input {
         display: none;
       }
@@ -281,7 +292,7 @@
         margin: 0;
       }
 
-      .editing-workspace #back-to-input {
+      .show-editor #back-to-input {
         display: inline-block;
       }
 
@@ -386,44 +397,8 @@
         display: none !important;
       }
 
-      video,
-      audio {
-        display: block;
-        width: 100%;
-      }
-
-      video {
-        aspect-ratio: 16 / 9;
-        background: #101820;
-      }
-
-      audio {
-        min-height: 54px;
-      }
-
-      .caption-overlay {
-        position: absolute;
-        left: 5%;
-        right: 5%;
-        bottom: 8%;
-        z-index: 2;
-        max-height: 42%;
-        overflow: hidden;
-        color: #ffffff;
-        font-size: clamp(1rem, 3vw, 1.7rem);
-        font-weight: 800;
-        line-height: 1.35;
-        text-align: center;
-        text-shadow:
-          0 2px 4px rgb(0 0 0 / 92%),
-          0 0 2px rgb(0 0 0 / 100%);
-        white-space: pre-wrap;
-        pointer-events: none;
-      }
-
       .actions,
-      .download-actions,
-      .timing-row {
+      .download-actions {
         display: flex;
         flex-wrap: wrap;
         gap: 8px;
@@ -431,11 +406,6 @@
 
       .download-actions {
         margin-top: 12px;
-      }
-
-      .timing-row label {
-        min-width: 110px;
-        flex: 1 1 120px;
       }
 
       .status {
@@ -536,60 +506,24 @@
   <body>
     <main class="shell">
       <header>
-        <p class="eyebrow">Browser-only subtitle editor</p>
-        <h1>Jump Caption Online Editor</h1>
-        <p class="lead">
-          音声・動画と字幕テキストをブラウザ内で読み込み、字幕を修正してSRT/TXT/JSONを書き出します。
-          ファイルはサーバーへアップロードされません。
-        </p>
+        <h1>字幕エディタ</h1>
       </header>
 
       <section class="grid">
-        <div class="panel stack input-panel">
-          <h2>読み込み</h2>
-          <form id="youtube-form" class="stack">
-            <label>
-              <span>YouTubeのリンク</span>
-              <input id="youtube-url" type="url" placeholder="https://www.youtube.com/watch?v=…" required />
-            </label>
-            <div class="actions">
-              <button type="submit">YouTubeを開く</button>
-            </div>
-          </form>
+        <form id="youtube-form" class="panel stack input-panel">
           <label>
-            <span>音声または動画ファイルを使う場合</span>
-            <input id="media-file" type="file" accept="audio/*,video/*,.mp3,.m4a,.wav,.mp4,.mov,.m4v" />
+            <span>YouTubeのアドレス</span>
+            <input id="youtube-url" type="url" placeholder="https://www.youtube.com/watch?v=…" />
           </label>
           <label>
-            <span>字幕ファイル（SRT・JSON・TXT）</span>
-            <input id="subtitle-file" type="file" accept=".srt,.json,.txt" />
+            <span>字幕ファイル</span>
+            <input id="subtitle-file" type="file" accept=".srt,.json,.txt" required />
           </label>
-          <label>
-            <span>YouTube Summaryの字幕、または文字起こしテキスト</span>
-            <textarea id="plain-text" placeholder="YouTube Summaryでコピーした字幕を、URLと時刻ごと貼り付けてください。"></textarea>
-          </label>
-          <div class="timing-row">
-            <label>
-              <span>1字幕の秒数</span>
-              <input id="seconds-per-caption" type="number" min="1" step="0.5" value="3" />
-            </label>
-            <label>
-              <span>1字幕の文字数</span>
-              <input id="chars-per-caption" type="number" min="8" step="1" value="28" />
-            </label>
-          </div>
           <div class="actions">
-            <button id="load-text" type="button">貼り付けた文字起こしを開く</button>
-            <button id="clear-all" class="danger" type="button">クリア</button>
+            <button id="open-editor" type="submit">編集を開く</button>
           </div>
-          <p class="hint">
-            YouTube Summaryでコピーした字幕は、そのまま貼り付けるか、TXTファイルで開けます。
-          </p>
-          <div id="status" class="status" role="status">字幕ファイルを選ぶか、コピーした字幕を貼り付けてください。</div>
-          <div>
-            <button id="go-to-editor" type="button" hidden>字幕の編集を開く</button>
-          </div>
-        </div>
+          <p id="status" class="status" role="status" hidden></p>
+        </form>
 
         <div class="panel stack preview-panel">
           <h2 class="preview-heading">プレビュー</h2>
@@ -597,9 +531,6 @@
             <div id="media-preview" class="media-wrap">
               <div id="youtube-player" hidden></div>
               <p id="youtube-error" class="status error" role="status" hidden></p>
-              <video id="video-preview" controls playsinline hidden></video>
-              <audio id="audio-preview" controls hidden></audio>
-              <div id="caption-overlay" class="caption-overlay" hidden></div>
             </div>
             <a id="youtube-fallback" target="_blank" rel="noopener" hidden>YouTubeで開く</a>
           </div>
@@ -622,7 +553,6 @@
               <button id="split-row" class="secondary" type="button">分割</button>
               <button id="merge-row" class="secondary" type="button">結合</button>
             </div>
-            <p id="editor-empty" class="hint">字幕を読み込むと、ここに書き換えられる文章が表示されます。</p>
             <p id="editor-help" class="hint" hidden>本文をタップすると書き換えられます。時刻ボタンで該当箇所を聞き直せます。</p>
           </div>
           <div class="table-wrap">
@@ -645,32 +575,17 @@
     <script>
       const youtubeForm = document.querySelector("#youtube-form");
       const youtubeUrl = document.querySelector("#youtube-url");
-      const mediaFile = document.querySelector("#media-file");
       const subtitleFile = document.querySelector("#subtitle-file");
-      const plainText = document.querySelector("#plain-text");
-      const secondsPerCaption = document.querySelector("#seconds-per-caption");
-      const charsPerCaption = document.querySelector("#chars-per-caption");
-      const loadTextButton = document.querySelector("#load-text");
-      const clearAllButton = document.querySelector("#clear-all");
       const statusBox = document.querySelector("#status");
-      const videoPreview = document.querySelector("#video-preview");
-      const audioPreview = document.querySelector("#audio-preview");
       const youtubeContainer = document.querySelector("#youtube-player");
       const youtubeError = document.querySelector("#youtube-error");
       const youtubeFallback = document.querySelector("#youtube-fallback");
-      const captionOverlay = document.querySelector("#caption-overlay");
       const captionRows = document.querySelector("#caption-rows");
-      const editorEmpty = document.querySelector("#editor-empty");
       const editorHelp = document.querySelector("#editor-help");
-      const goToEditor = document.querySelector("#go-to-editor");
 
       function showEditor() {
-        if (!captions.length) return;
-        if (youtubeContainer.hidden) {
-          document.querySelector("#subtitle-editor").scrollIntoView({ block: "start" });
-          return;
-        }
-        document.body.classList.add("editing-workspace");
+        document.body.classList.add("show-editor");
+        document.body.classList.toggle("editing-workspace", !youtubeContainer.hidden);
         window.scrollTo(0, 0);
         updateWorkspaceHeight();
       }
@@ -683,10 +598,9 @@
       }
 
       window.visualViewport?.addEventListener("resize", updateWorkspaceHeight);
-      goToEditor.addEventListener("click", showEditor);
       document.querySelector("#back-to-input").addEventListener("click", () => {
-        document.body.classList.remove("editing-workspace");
-        document.querySelector("#youtube-url").focus({ preventScroll: true });
+        document.body.classList.remove("show-editor", "editing-workspace");
+        window.scrollTo(0, 0);
       });
       const addRowButton = document.querySelector("#add-row");
       const deleteRowButton = document.querySelector("#delete-row");
@@ -698,7 +612,8 @@
 
       let captions = [];
       let selectedIndex = 0;
-      let mediaObjectUrl = null;
+      let loadedFile;
+      let loadedVideoId;
       let youtubeApi;
       let youtubePlayer;
       let youtubeReady = false;
@@ -769,13 +684,8 @@
 
       async function openYouTube(id) {
         closeYouTube();
-        videoPreview.pause();
-        audioPreview.pause();
-        videoPreview.hidden = true;
-        audioPreview.hidden = true;
         youtubeContainer.hidden = false;
         youtubeFallback.href = `https://www.youtube.com/watch?v=${id}`;
-        youtubeUrl.value = youtubeFallback.href;
         document.body.classList.add("youtube-mode");
 
         const mount = document.createElement("div");
@@ -826,12 +736,9 @@
       }
 
       function setStatus(message, isError = false) {
+        statusBox.hidden = !message;
         statusBox.textContent = message;
         statusBox.classList.toggle("error", isError);
-      }
-
-      function activeMedia() {
-        return videoPreview.hidden ? audioPreview : videoPreview;
       }
 
       function formatSeconds(seconds) {
@@ -909,16 +816,9 @@
         }));
       }
 
-      function readTranscriptText(text) {
-        const transcript = parseYouTubeTranscript(text);
-        if (!transcript) return splitPlainTextIntoCaptions(text);
-        openYouTube(transcript.id);
-        return transcript.segments;
-      }
-
       function splitPlainTextIntoCaptions(text) {
-        const maxChars = Math.max(8, Number(charsPerCaption.value) || 28);
-        const duration = Math.max(1, Number(secondsPerCaption.value) || 3);
+        const maxChars = 28;
+        const duration = 3;
         const sourceLines = text
           .replace(/\r/g, "")
           .split("\n")
@@ -1057,7 +957,6 @@
                 original = original.slice(0, originalStart) + to + original.slice(originalStart + from.length);
               }
               entry.hidden = true;
-              updateOverlay();
               textArea.focus();
               textArea.setSelectionRange(start + to.length, start + to.length);
               refresh();
@@ -1104,9 +1003,7 @@
 
       function renderRows() {
         normalizeCaptions();
-        editorEmpty.hidden = captions.length > 0;
         editorHelp.hidden = captions.length === 0;
-        goToEditor.hidden = captions.length === 0;
         captionRows.innerHTML = "";
         captions.forEach((caption, index) => {
           const row = document.createElement("tr");
@@ -1145,7 +1042,6 @@
           startInput.addEventListener("change", () => {
             caption.start = Number(startInput.value);
             renderRows();
-            updateOverlay();
           });
           startCell.append(startInput);
 
@@ -1158,7 +1054,6 @@
           endInput.addEventListener("change", () => {
             caption.end = Number(endInput.value);
             renderRows();
-            updateOverlay();
           });
           endCell.append(endInput);
 
@@ -1168,7 +1063,6 @@
           textArea.rows = 2;
           textArea.addEventListener("input", () => {
             caption.text = textArea.value;
-            updateOverlay();
           });
           textCell.append(textArea);
           textArea.addEventListener("focus", () => {
@@ -1178,62 +1072,13 @@
           row.addEventListener("click", (event) => {
             if (youtubeContainer.hidden && (event.target === row || event.target === numberCell)) {
               selectedIndex = index;
-              activeMedia().currentTime = Math.max(0, caption.start);
               renderRows();
-              updateOverlay();
             }
           });
 
           row.append(numberCell, startCell, endCell, textCell);
           captionRows.append(row);
         });
-      }
-
-      function findActiveCaption() {
-        const currentTime = activeMedia().currentTime || 0;
-        const index = captions.findIndex((caption, captionIndex) => {
-          const isLast = captionIndex === captions.length - 1;
-          return currentTime >= caption.start && (currentTime < caption.end || (isLast && currentTime <= caption.end));
-        });
-        if (index !== -1) selectedIndex = index;
-        return captions[index];
-      }
-
-      function updateOverlay() {
-        if (!youtubeContainer.hidden) {
-          captionOverlay.hidden = true;
-          return;
-        }
-        const caption = findActiveCaption();
-        if (!caption || !caption.text.trim()) {
-          captionOverlay.hidden = true;
-          captionOverlay.textContent = "";
-          return;
-        }
-        captionOverlay.hidden = videoPreview.hidden;
-        captionOverlay.textContent = caption.text;
-        captionRows.querySelectorAll("tr").forEach((row, index) => {
-          row.classList.toggle("is-selected", index === selectedIndex);
-        });
-      }
-
-      function setMediaFile(file) {
-        closeYouTube();
-        renderRows();
-        if (mediaObjectUrl) URL.revokeObjectURL(mediaObjectUrl);
-        mediaObjectUrl = URL.createObjectURL(file);
-        const isVideo = file.type.startsWith("video/");
-        videoPreview.hidden = !isVideo;
-        audioPreview.hidden = isVideo;
-        if (isVideo) {
-          videoPreview.src = mediaObjectUrl;
-          audioPreview.removeAttribute("src");
-        } else {
-          audioPreview.src = mediaObjectUrl;
-          videoPreview.removeAttribute("src");
-          captionOverlay.hidden = true;
-        }
-        setStatus(`${file.name} を読み込みました。`);
       }
 
       function toSrt() {
@@ -1260,70 +1105,56 @@
         URL.revokeObjectURL(url);
       }
 
-      youtubeForm.addEventListener("submit", (event) => {
+      youtubeForm.addEventListener("submit", async (event) => {
         event.preventDefault();
-        const id = youtubeVideoId(youtubeUrl.value);
-        if (!id) {
-          setStatus("YouTubeの動画リンクを入力してください。", true);
+        const file = subtitleFile.files[0];
+        if (!file) return;
+        const address = youtubeUrl.value.trim();
+        const explicitId = address && youtubeVideoId(address);
+        if (address && !explicitId) {
+          setStatus("YouTubeの動画アドレスを入力してください。", true);
           return;
         }
 
-        openYouTube(id);
-        renderRows();
-        updateOverlay();
-        setStatus(captions.length
-          ? "字幕の時刻を押すと、その箇所へ移動できます。"
-          : "字幕ファイルを選ぶか、コピーした字幕を貼り付けてください。");
-        showEditor();
-      });
-
-      mediaFile.addEventListener("change", () => {
-        const file = mediaFile.files[0];
-        if (file) setMediaFile(file);
-      });
-
-      subtitleFile.addEventListener("change", async () => {
-        const file = subtitleFile.files[0];
-        if (!file) return;
+        const submit = document.querySelector("#open-editor");
+        submit.disabled = true;
+        setStatus("");
         try {
-          const text = await file.text();
-          if (file.name.toLowerCase().endsWith(".json")) {
-            captions = parseJson(text);
-          } else if (file.name.toLowerCase().endsWith(".srt")) {
-            const segments = parseSrt(text);
-            if (!segments.length) throw new Error("SRTに字幕が見つかりませんでした。");
+          if (file !== loadedFile) {
+            const text = await file.text();
+            const name = file.name.toLowerCase();
+            let segments;
+            let inferredId;
+            if (name.endsWith(".srt")) {
+              segments = parseSrt(text);
+              inferredId = file.name.match(/^youtube-([\w-]{11})-transcript\.srt$/i)?.[1];
+            } else if (name.endsWith(".json")) {
+              segments = parseJson(text);
+            } else {
+              const transcript = parseYouTubeTranscript(text);
+              segments = transcript?.segments ?? splitPlainTextIntoCaptions(text);
+              inferredId = transcript?.id;
+            }
+            if (!segments.length) throw new Error("字幕ファイルに読み込める文章がありません。");
             captions = segments;
-            const videoId = file.name.match(/^youtube-([\w-]{11})-transcript\.srt$/i)?.[1];
-            if (videoId && !youtubeUrl.value) openYouTube(videoId);
-          } else {
-            captions = readTranscriptText(text);
+            loadedFile = file;
+            loadedVideoId = inferredId;
+            selectedIndex = 0;
           }
-          selectedIndex = 0;
+
+          const id = explicitId || loadedVideoId;
+          if (id) {
+            openYouTube(id);
+          } else {
+            closeYouTube();
+          }
           renderRows();
-          updateOverlay();
-          setStatus(`${file.name} から ${captions.length} 件の字幕を読み込みました。`);
           showEditor();
         } catch (error) {
           setStatus(error.message, true);
+        } finally {
+          submit.disabled = false;
         }
-      });
-
-      loadTextButton.addEventListener("click", () => {
-        captions = readTranscriptText(plainText.value);
-        selectedIndex = 0;
-        renderRows();
-        updateOverlay();
-        setStatus(`貼り付けたテキストから ${captions.length} 件の字幕を読み込みました。`);
-        showEditor();
-      });
-
-      clearAllButton.addEventListener("click", () => {
-        captions = [];
-        selectedIndex = 0;
-        plainText.value = "";
-        renderRows();
-        updateOverlay();
-        setStatus("クリアしました。");
       });
 
       addRowButton.addEventListener("click", () => {
@@ -1344,7 +1175,6 @@
         captions.splice(selectedIndex, 1);
         selectedIndex = Math.max(0, selectedIndex - 1);
         renderRows();
-        updateOverlay();
       });
 
       splitRowButton.addEventListener("click", () => {
@@ -1365,7 +1195,6 @@
           text: second,
         });
         renderRows();
-        updateOverlay();
       });
 
       mergeRowButton.addEventListener("click", () => {
@@ -1376,7 +1205,6 @@
         caption.text = `${caption.text}${caption.text && next.text ? "\n" : ""}${next.text}`;
         captions.splice(selectedIndex + 1, 1);
         renderRows();
-        updateOverlay();
       });
 
       downloadSrtButton.addEventListener("click", () => {
@@ -1391,13 +1219,11 @@
         normalizeCaptions();
         downloadFile(
           "edited_subtitles.json",
-          JSON.stringify({ source: mediaFile.files[0]?.name || "", segments: captions }, null, 2),
+          JSON.stringify({ source: loadedFile?.name || "", segments: captions }, null, 2),
           "application/json;charset=utf-8",
         );
       });
 
-      videoPreview.addEventListener("timeupdate", updateOverlay);
-      audioPreview.addEventListener("timeupdate", updateOverlay);
       renderRows();
     </script>
   </body>
