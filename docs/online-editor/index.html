@@ -197,9 +197,32 @@
       }
 
       .youtube-mode .preview-panel {
+        display: contents;
+      }
+
+      .youtube-mode .media-wrap {
         position: sticky;
         top: 0;
         z-index: 2;
+      }
+
+      .youtube-mode .preview-heading {
+        display: none;
+      }
+
+      .youtube-mode .table-wrap {
+        max-height: none;
+        overflow: visible;
+      }
+
+      .youtube-mode th {
+        position: static;
+      }
+
+      @media (max-height: 470px) {
+        .youtube-mode .media-wrap {
+          position: relative;
+        }
       }
 
       .youtube-mode .editor-grid {
@@ -226,6 +249,10 @@
       .seek-button {
         min-height: 44px;
         font-variant-numeric: tabular-nums;
+      }
+
+      [hidden] {
+        display: none !important;
       }
 
       video,
@@ -427,12 +454,15 @@
           <p class="hint">
             YouTubeのリンクを開き、SRTを選ぶと、字幕の時刻から動画の該当箇所へ移動できます。
           </p>
-          <div id="status" class="status">音声/動画と字幕を読み込んでください。</div>
+          <div id="status" class="status" role="status">文章を直すには、まず上の「字幕ファイル」でSRTを選んでください。</div>
+          <div>
+            <button id="go-to-editor" type="button" hidden>字幕の編集を開く</button>
+          </div>
         </div>
 
         <div class="panel stack preview-panel">
-          <h2>プレビュー</h2>
-          <div class="media-wrap">
+          <h2 class="preview-heading">プレビュー</h2>
+          <div id="media-preview" class="media-wrap">
             <div id="youtube-player" hidden></div>
             <p id="youtube-error" class="status error" role="status" hidden></p>
             <video id="video-preview" controls playsinline hidden></video>
@@ -448,19 +478,18 @@
         </div>
       </section>
 
-      <section class="panel stack" style="margin-top: 18px">
+      <section id="subtitle-editor" class="panel stack" style="margin-top: 18px">
         <div class="editor-grid">
           <div class="stack">
-            <h2>編集</h2>
+            <h2>字幕の編集</h2>
             <div class="actions">
               <button id="add-row" type="button">追加</button>
               <button id="delete-row" class="danger" type="button">削除</button>
               <button id="split-row" class="secondary" type="button">分割</button>
               <button id="merge-row" class="secondary" type="button">結合</button>
             </div>
-            <p class="hint">
-              時刻ボタンで段落の先頭へ移動できます。ファイルの字幕は行番号を押してください。
-            </p>
+            <p id="editor-empty" class="hint">SRTを選ぶと、ここに書き換えられる字幕が表示されます。</p>
+            <p id="editor-help" class="hint" hidden>本文をタップすると書き換えられます。時刻ボタンで該当箇所を聞き直せます。</p>
           </div>
           <div class="table-wrap">
             <table>
@@ -497,6 +526,17 @@
       const youtubeFallback = document.querySelector("#youtube-fallback");
       const captionOverlay = document.querySelector("#caption-overlay");
       const captionRows = document.querySelector("#caption-rows");
+      const editorEmpty = document.querySelector("#editor-empty");
+      const editorHelp = document.querySelector("#editor-help");
+      const goToEditor = document.querySelector("#go-to-editor");
+
+      function showEditor() {
+        if (!captions.length) return;
+        const target = youtubeContainer.hidden ? "#subtitle-editor" : "#media-preview";
+        document.querySelector(target).scrollIntoView({ block: "start" });
+      }
+
+      goToEditor.addEventListener("click", showEditor);
       const addRowButton = document.querySelector("#add-row");
       const deleteRowButton = document.querySelector("#delete-row");
       const splitRowButton = document.querySelector("#split-row");
@@ -768,6 +808,9 @@
 
       function renderRows() {
         normalizeCaptions();
+        editorEmpty.hidden = captions.length > 0;
+        editorHelp.hidden = captions.length === 0;
+        goToEditor.hidden = captions.length === 0;
         captionRows.innerHTML = "";
         captions.forEach((caption, index) => {
           const row = document.createElement("tr");
@@ -932,6 +975,7 @@
         setStatus(captions.length
           ? "字幕の時刻を押すと、その箇所へ移動できます。"
           : "字幕ファイル（SRT）を選んでください。");
+        showEditor();
       });
 
       mediaFile.addEventListener("change", () => {
@@ -959,6 +1003,7 @@
           renderRows();
           updateOverlay();
           setStatus(`${file.name} から ${captions.length} 件の字幕を読み込みました。`);
+          showEditor();
         } catch (error) {
           setStatus(error.message, true);
         }
@@ -974,6 +1019,7 @@
         setStatus(transcript
           ? `${captions.length} 件の段落を読み込みました。下の時刻を押すと聞き直せます。`
           : `貼り付けテキストから ${captions.length} 件の字幕を作りました。`);
+        showEditor();
       });
 
       clearAllButton.addEventListener("click", () => {
