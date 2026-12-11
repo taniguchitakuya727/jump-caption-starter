@@ -246,6 +246,109 @@
         font-size: 16px;
       }
 
+      #back-to-input {
+        display: none;
+      }
+
+      .editing-workspace {
+        overflow: hidden;
+      }
+
+      .editing-workspace .shell {
+        display: grid;
+        grid-template:
+          "tools" auto
+          "media" auto
+          "editor" minmax(0, 1fr) / minmax(0, 1fr);
+        align-content: start;
+        gap: 8px;
+        width: 100%;
+        height: var(--workspace-height, 100dvh);
+        padding: 8px max(8px, env(safe-area-inset-right))
+          max(8px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));
+      }
+
+      .editing-workspace header,
+      .editing-workspace .input-panel,
+      .editing-workspace #download-txt,
+      .editing-workspace #download-json {
+        display: none;
+      }
+
+      .editing-workspace .download-actions {
+        grid-area: tools;
+        justify-content: space-between;
+        margin: 0;
+      }
+
+      .editing-workspace #back-to-input {
+        display: inline-block;
+      }
+
+      .editing-workspace .media-region {
+        grid-area: media;
+        min-width: 0;
+      }
+
+      .editing-workspace .media-wrap {
+        position: relative;
+        z-index: auto;
+      }
+
+      .editing-workspace #youtube-player iframe {
+        height: clamp(200px, 32dvh, 420px);
+      }
+
+      #subtitle-editor {
+        margin-top: 18px;
+      }
+
+      .editing-workspace #subtitle-editor {
+        grid-area: editor;
+        min-height: 0;
+        margin: 0;
+        padding: 8px;
+      }
+
+      .editing-workspace .editor-grid {
+        grid-template-rows: auto minmax(0, 1fr);
+        align-items: stretch;
+        min-height: 0;
+        gap: 8px;
+      }
+
+      .editing-workspace .editor-grid h2 {
+        margin: 0;
+      }
+
+      .editing-workspace .editor-grid .actions,
+      .editing-workspace #editor-help {
+        display: none;
+      }
+
+      .editing-workspace .table-wrap {
+        overflow: auto;
+        overscroll-behavior: contain;
+      }
+
+      .editing-workspace td textarea {
+        display: block;
+        min-height: 76px;
+      }
+
+      @media (orientation: landscape) and (min-width: 680px) {
+        .editing-workspace .shell {
+          grid-template:
+            "tools tools" auto
+            "media editor" minmax(0, 1fr) / minmax(0, 1fr) minmax(0, 1fr);
+        }
+
+        .editing-workspace #youtube-player iframe {
+          height: auto;
+          max-height: 100%;
+        }
+      }
+
       .seek-button {
         min-height: 44px;
         font-variant-numeric: tabular-nums;
@@ -462,15 +565,18 @@
 
         <div class="panel stack preview-panel">
           <h2 class="preview-heading">プレビュー</h2>
-          <div id="media-preview" class="media-wrap">
-            <div id="youtube-player" hidden></div>
-            <p id="youtube-error" class="status error" role="status" hidden></p>
-            <video id="video-preview" controls playsinline hidden></video>
-            <audio id="audio-preview" controls hidden></audio>
-            <div id="caption-overlay" class="caption-overlay" hidden></div>
+          <div class="media-region">
+            <div id="media-preview" class="media-wrap">
+              <div id="youtube-player" hidden></div>
+              <p id="youtube-error" class="status error" role="status" hidden></p>
+              <video id="video-preview" controls playsinline hidden></video>
+              <audio id="audio-preview" controls hidden></audio>
+              <div id="caption-overlay" class="caption-overlay" hidden></div>
+            </div>
+            <a id="youtube-fallback" target="_blank" rel="noopener" hidden>YouTubeで開く</a>
           </div>
-          <a id="youtube-fallback" target="_blank" rel="noopener" hidden>YouTubeで開く</a>
           <div class="download-actions">
+            <button id="back-to-input" class="secondary" type="button">読み込みに戻る</button>
             <button id="download-srt" type="button">SRTを書き出し</button>
             <button id="download-txt" class="secondary" type="button">TXTを書き出し</button>
             <button id="download-json" class="secondary" type="button">JSONを書き出し</button>
@@ -478,7 +584,7 @@
         </div>
       </section>
 
-      <section id="subtitle-editor" class="panel stack" style="margin-top: 18px">
+      <section id="subtitle-editor" class="panel stack">
         <div class="editor-grid">
           <div class="stack">
             <h2>字幕の編集</h2>
@@ -532,11 +638,28 @@
 
       function showEditor() {
         if (!captions.length) return;
-        const target = youtubeContainer.hidden ? "#subtitle-editor" : "#media-preview";
-        document.querySelector(target).scrollIntoView({ block: "start" });
+        if (youtubeContainer.hidden) {
+          document.querySelector("#subtitle-editor").scrollIntoView({ block: "start" });
+          return;
+        }
+        document.body.classList.add("editing-workspace");
+        window.scrollTo(0, 0);
+        updateWorkspaceHeight();
       }
 
+      function updateWorkspaceHeight() {
+        const viewport = window.visualViewport;
+        if (viewport?.scale === 1) {
+          document.body.style.setProperty("--workspace-height", `${viewport.height}px`);
+        }
+      }
+
+      window.visualViewport?.addEventListener("resize", updateWorkspaceHeight);
       goToEditor.addEventListener("click", showEditor);
+      document.querySelector("#back-to-input").addEventListener("click", () => {
+        document.body.classList.remove("editing-workspace");
+        document.querySelector("#youtube-url").focus({ preventScroll: true });
+      });
       const addRowButton = document.querySelector("#add-row");
       const deleteRowButton = document.querySelector("#delete-row");
       const splitRowButton = document.querySelector("#split-row");
@@ -613,7 +736,7 @@
         youtubeContainer.hidden = true;
         youtubeFallback.hidden = true;
         youtubeError.hidden = true;
-        document.body.classList.remove("youtube-mode");
+        document.body.classList.remove("youtube-mode", "editing-workspace");
       }
 
       async function openYouTube(id) {
