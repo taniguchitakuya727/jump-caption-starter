@@ -15,6 +15,9 @@
   const dictionaryStatus = panel.querySelector("#reading-dictionary-status");
   const dictionaryExport = panel.querySelector("#reading-dictionary-export");
   const dictionaryImport = panel.querySelector("#reading-dictionary-import");
+  const captionRows = document.querySelector("#caption-rows");
+  const selectionButton = document.querySelector("#reading-from-selection");
+  const selectionStatus = document.querySelector("#reading-selection-status");
   const dictionaryFormat = "jump-caption-reading-dictionary";
   const storageKey = "jump-caption-reading-dictionary-v1";
   const containsKanji = /[\p{Script=Han}々〆]/u;
@@ -187,6 +190,44 @@
     copy.disabled = !result.length;
     status.textContent = result.some(item => item.kind === "要確認") ? "読み方が不明な漢字が含まれています。" : "";
   }
+
+  // A textarea keeps its selection when focus moves to a separate button.
+  // Remember the active subtitle row so pointer and keyboard users can use it.
+  let selectedCaptionArea = null;
+  let selectedCaptionText = "";
+
+  function rememberSelection(area) {
+    if (area?.tagName !== "TEXTAREA" || !captionRows.contains(area)) return;
+    selectedCaptionArea = area;
+    selectedCaptionText = area.value.slice(area.selectionStart, area.selectionEnd);
+    selectionStatus.textContent = "";
+  }
+
+  for (const eventName of ["focusin", "select", "keyup", "pointerup", "input"]) {
+    captionRows.addEventListener(eventName, event => rememberSelection(event.target));
+  }
+
+  document.addEventListener("selectionchange", () => rememberSelection(document.activeElement));
+  selectionButton.addEventListener("pointerdown", () => rememberSelection(document.activeElement));
+  selectionButton.addEventListener("click", () => {
+    if (!selectedCaptionArea?.isConnected || !selectedCaptionText.trim()) {
+      selectionStatus.textContent = "本文で調べたい文字を選択してください。";
+      return;
+    }
+    const area = selectedCaptionArea;
+    // Read the current range if the browser retained it after focus moved.
+    const selected = area.value.slice(area.selectionStart, area.selectionEnd) || selectedCaptionText;
+    const text = selected.trim().slice(0, input.maxLength);
+    if (!text) {
+      selectionStatus.textContent = "本文で調べたい文字を選択してください。";
+      return;
+    }
+    input.value = text;
+    panel.open = true;
+    search();
+    panel.scrollIntoView({ block: "nearest", inline: "nearest" });
+    selectionStatus.textContent = "選択した文字を検索欄に入力しました。";
+  });
 
   input.addEventListener("input", event => {
     if (!event.isComposing) {

@@ -242,7 +242,7 @@
       body:not(.show-editor) #subtitle-editor,
       .show-editor header,
       .show-editor .input-panel,
-      .show-editor:not(.youtube-mode) .media-region,
+      .show-editor:not(.youtube-mode) #media-preview,
       .show-editor:not(.youtube-mode) .preview-heading {
         display: none;
       }
@@ -345,6 +345,19 @@
       .editing-workspace td textarea {
         display: block;
         min-height: 76px;
+      }
+
+      .reading-selection-toolbar {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 6px;
+      }
+
+      .reading-selection-toolbar button {
+        min-height: 36px;
+        padding: 5px 10px;
+        font-size: 0.85rem;
       }
 
       .reading-search {
@@ -702,6 +715,10 @@
         <div class="editor-grid">
           <div class="stack">
             <h2>字幕の編集</h2>
+            <div class="reading-selection-toolbar">
+              <button id="reading-from-selection" class="secondary" type="button">選択した文字の読み方を調べる</button>
+              <span id="reading-selection-status" class="hint" role="status"></span>
+            </div>
             <div class="actions">
               <button id="add-row" type="button">追加</button>
               <button id="delete-row" class="danger" type="button">削除</button>
