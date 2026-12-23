@@ -18,6 +18,7 @@
   const captionRows = document.querySelector("#caption-rows");
   const selectionButton = document.querySelector("#reading-from-selection");
   const selectionStatus = document.querySelector("#reading-selection-status");
+  const proofreadButton = document.querySelector("#reading-proofread-row");
   const dictionaryFormat = "jump-caption-reading-dictionary";
   const storageKey = "jump-caption-reading-dictionary-v1";
   const containsKanji = /[\p{Script=Han}々〆]/u;
@@ -59,6 +60,7 @@
     localStorage.setItem(storageKey, JSON.stringify(next));
     entries = next;
     updateDictionaryCount();
+    closeProofread();
   }
 
   updateDictionaryCount();
@@ -67,6 +69,8 @@
   let serial = 0;
   let timer;
   let result = [];
+  let proofread = null;
+  let proofreadSerial = 0;
 
   function startWorker() {
     if (worker) return;
@@ -77,12 +81,16 @@
         if (data.ready) {
           ready = true;
           search();
+          if (proofread?.waiting) requestProofread();
+        } else if (typeof data.id === "string" && data.id.startsWith("proofread-")) {
+          receiveProofread(data);
         } else if (data.error && (data.id === undefined || data.id === serial)) {
           status.textContent = data.error + " 検索欄を開き直すと再試行できます。";
           if (data.id === undefined) {
             worker.terminate();
             worker = undefined;
             ready = false;
+            failProofread();
           }
         } else if (data.id === serial) {
           finish(data.tokens, data.index);
@@ -93,9 +101,11 @@
         worker = undefined;
         ready = false;
         status.textContent = "一般辞書を読み込めませんでした。検索欄を開き直してください。";
+        failProofread();
       };
     } catch {
       status.textContent = "一般辞書を読み込めませんでした。";
+      failProofread();
     }
   }
 
@@ -229,6 +239,203 @@
     selectionStatus.textContent = "選択した文字を検索欄に入力しました。";
   });
 
+  function closeProofread() {
+    if (!proofread) return;
+    proofread.container.remove();
+    proofread = null;
+  }
+
+  function failProofread() {
+    if (!proofread) return;
+    proofread.waiting = false;
+    proofread.failed = true;
+    proofread.container.textContent = "一般辞書を読み込めませんでした。閉じて再度お試しください。";
+  }
+
+  function requestProofread() {
+    if (!proofread) return;
+    const job = proofread;
+    job.waiting = false;
+    const requests = job.parts.map((part, index) => ({ part, index }))
+      .filter(({ part }) => !part.readings && /[\p{Script=Han}々〆ぁ-ゖァ-ヶ]/u.test(part.text));
+    if (!requests.length) {
+      renderProofread();
+      return;
+    }
+    if (!ready) {
+      job.waiting = true;
+      startWorker();
+      return;
+    }
+    job.container.textContent = "読み方と校正候補を確認中…";
+    for (const { index } of requests) job.pending.set(index, null);
+    for (const { part, index } of requests) {
+      worker.postMessage({ id: job.id, index, text: part.text });
+    }
+  }
+
+  function receiveProofread(data) {
+    if (!proofread || proofread.failed || data.id !== proofread.id) return;
+    if (data.error) {
+      failProofread();
+      return;
+    }
+    proofread.pending.set(data.index, data.tokens);
+    if ([...proofread.pending.values()].every(tokens => tokens !== null)) renderProofread();
+  }
+
+  function buildProofreadTokens(job) {
+    let offset = 0;
+    const tokens = [];
+    for (const [index, part] of job.parts.entries()) {
+      const parsed = job.pending.get(index);
+      if (part.readings) {
+        tokens.push({ surface: part.text, start: offset, readings: part.readings, confirmed: true });
+      } else if (parsed) {
+        // Preserve the exact original spacing and any characters omitted by the tokenizer.
+        let cursor = 0;
+        for (const token of parsed) {
+          const position = part.text.indexOf(token.surface, cursor);
+          if (position < 0 || !token.surface) continue;
+          if (position > cursor) tokens.push({ surface: part.text.slice(cursor, position), start: offset + cursor });
+          const reading = /^[ぁ-ゖァ-ヶー]+$/u.test(token.surface) ? token.surface : token.reading;
+          tokens.push({ surface: token.surface, start: offset + position, readings: reading ? [toHiragana(reading)] : [] });
+          cursor = position + token.surface.length;
+        }
+        if (cursor < part.text.length) tokens.push({ surface: part.text.slice(cursor), start: offset + cursor });
+      } else {
+        // Kana-only passages can be matched against dictionary readings without loading the tokenizer.
+        for (const match of part.text.matchAll(/[ぁ-ゖァ-ヶー]+|[^ぁ-ゖァ-ヶー]+/gu)) {
+          const surface = match[0];
+          const readings = /^[ぁ-ゖァ-ヶー]+$/u.test(surface) ? [toHiragana(surface)] : [];
+          tokens.push({ surface, start: offset + match.index, readings });
+        }
+      }
+      offset += part.text.length;
+    }
+    return tokens;
+  }
+
+  function proofreadingCandidates(tokens, text) {
+    const byReading = new Map();
+    for (const entry of entries) {
+      for (const reading of entry.readings) {
+        byReading.set(reading, [...(byReading.get(reading) || []), entry.term]);
+      }
+    }
+    const maxLength = [...byReading.keys()].reduce((max, reading) => Math.max(max, reading.length), 0);
+    const candidates = [];
+    // Compare complete token spans with registered readings. Known dictionary terms
+    // are kept intact; punctuation and unresolved tokens stop a match.
+    for (let start = 0; start < tokens.length && candidates.length < 15; start += 1) {
+      let reading = "";
+      for (let end = start; end < tokens.length; end += 1) {
+        const token = tokens[end];
+        if (token.confirmed || token.readings?.length !== 1) break;
+        const kana = token.readings[0];
+        if (!/^[ぁ-ゖー]+$/u.test(kana)) break;
+        reading += kana;
+        if (reading.length > maxLength) break;
+        const from = tokens[start].start;
+        const to = token.start + token.surface.length;
+        const original = text.slice(from, to);
+        for (const term of byReading.get(reading) || []) {
+          if (term !== original) candidates.push({ from, to, original, term });
+          if (candidates.length >= 15) return candidates;
+        }
+      }
+    }
+    return candidates;
+  }
+
+  function renderProofread() {
+    const job = proofread;
+    if (!job) return;
+    if (!job.area.isConnected || job.area.value !== job.text) {
+      closeProofread();
+      return;
+    }
+    const tokens = buildProofreadTokens(job);
+    const preview = document.createElement("div");
+    preview.className = "reading-proofread-text";
+    preview.setAttribute("aria-label", "ふりがな付きの字幕");
+    for (const token of tokens) {
+      if (containsKanji.test(token.surface) && token.readings?.length) {
+        const ruby = document.createElement("ruby");
+        ruby.append(document.createTextNode(token.surface));
+        const rt = document.createElement("rt");
+        rt.textContent = token.readings.join("／");
+        if (token.confirmed) ruby.setAttribute("data-confirmed", "");
+        ruby.append(rt);
+        preview.append(ruby);
+      } else {
+        preview.append(document.createTextNode(token.surface));
+      }
+    }
+    const hint = document.createElement("p");
+    hint.className = "hint";
+    hint.textContent = "緑色は登録済みの読み方、灰色は自動変換です。読み方が不明な漢字はそのまま表示します。";
+    const actions = document.createElement("div");
+    actions.className = "actions";
+    const candidates = proofreadingCandidates(tokens, job.text);
+    const notice = document.createElement("p");
+    notice.className = "hint";
+    notice.textContent = candidates.length
+      ? "同じ読み方の歴史用語が見つかりました。動画を確認してから必要な候補を採用してください。"
+      : "登録済み辞書から同じ読み方の校正候補は見つかりませんでした。";
+    for (const candidate of candidates) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "secondary";
+      button.textContent = `${candidate.original} → ${candidate.term}（採用）`;
+      button.addEventListener("click", () => {
+        if (!job.area.isConnected || job.area.value !== job.text || proofread !== job) return;
+        job.area.setRangeText(candidate.term, candidate.from, candidate.to, "end");
+        job.area.dispatchEvent(new Event("input", { bubbles: true }));
+        job.area.focus();
+      });
+      actions.append(button);
+    }
+    const close = document.createElement("button");
+    close.type = "button";
+    close.className = "secondary";
+    close.textContent = "閉じる";
+    close.addEventListener("click", closeProofread);
+    job.container.replaceChildren(preview, hint, notice, actions, close);
+  }
+
+  proofreadButton.addEventListener("pointerdown", () => rememberSelection(document.activeElement));
+  proofreadButton.addEventListener("click", () => {
+    const area = selectedCaptionArea?.isConnected ? selectedCaptionArea
+      : captionRows.querySelector(".is-selected textarea");
+    if (!area?.value.trim()) {
+      selectionStatus.textContent = "確認したい字幕の本文をクリックしてください。";
+      return;
+    }
+    if (proofread?.area === area && proofread.container.isConnected) {
+      closeProofread();
+      return;
+    }
+    closeProofread();
+    const container = document.createElement("div");
+    container.className = "reading-proofread";
+    container.setAttribute("aria-label", "ふりがなと校正候補");
+    container.setAttribute("aria-live", "polite");
+    container.textContent = "読み方を読み込み中…";
+    area.after(container);
+    proofread = {
+      id: `proofread-${++proofreadSerial}`,
+      area, text: area.value, container, parts: splitText(area.value), pending: new Map(), waiting: false
+    };
+    requestProofread();
+    container.scrollIntoView({ block: "nearest", inline: "nearest" });
+  });
+
+  // A preview must never be reused after its source line changes.
+  captionRows.addEventListener("input", event => {
+    if (proofread?.area === event.target) closeProofread();
+  });
+
   input.addEventListener("input", event => {
     if (!event.isComposing) {
       clearTimeout(timer);
@@ -359,6 +566,7 @@
     try {
       entries = loadEntries();
       updateDictionaryCount();
+      closeProofread();
       if (panel.open) search();
     } catch { /* Keep the current dictionary if the new data cannot be read. */ }
   });

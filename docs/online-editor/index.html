@@ -360,6 +360,42 @@
         font-size: 0.85rem;
       }
 
+      .reading-proofread {
+        margin: 6px 0;
+        padding: 8px;
+        border: 1px solid var(--line);
+        border-radius: 6px;
+        background: #fff;
+      }
+
+      .reading-proofread-text {
+        font-size: 1rem;
+        line-height: 2.1;
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+      }
+
+      .reading-proofread-text ruby rt {
+        color: var(--muted);
+        font-size: 0.7em;
+      }
+
+      .reading-proofread-text ruby[data-confirmed] rt {
+        color: var(--accent-strong);
+        font-weight: 600;
+      }
+
+      .reading-proofread button {
+        min-height: 36px;
+        font-size: 0.85rem;
+        padding: 5px 8px;
+      }
+
+      .reading-proofread .actions {
+        margin-top: 6px;
+        flex-wrap: wrap;
+      }
+
       .reading-search {
         margin-top: 8px;
         padding: 8px 12px;
@@ -717,6 +753,7 @@
             <h2>字幕の編集</h2>
             <div class="reading-selection-toolbar">
               <button id="reading-from-selection" class="secondary" type="button">選択した文字の読み方を調べる</button>
+              <button id="reading-proofread-row" class="secondary" type="button">ふりがな・校正候補</button>
               <span id="reading-selection-status" class="hint" role="status"></span>
             </div>
             <div class="actions">
