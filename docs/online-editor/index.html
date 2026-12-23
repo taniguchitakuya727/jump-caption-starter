@@ -992,18 +992,17 @@
       }
 
       function normalizeCaptions() {
-        captions = captions
-          .map((caption, index) => ({
-            index: index + 1,
-            start: Number(caption.start) || 0,
-            end: Number(caption.end) > Number(caption.start)
-              ? Number(caption.end)
-              : (Number(caption.start) || 0) + 0.1,
-            text: String(caption.text || ""),
-            reviews: caption.reviews || [],
-          }))
-          .sort((a, b) => a.start - b.start)
-          .map((caption, index) => ({ ...caption, index: index + 1 }));
+        // Row event handlers retain their caption object after exporting subtitles.
+        for (const caption of captions) {
+          const start = Number(caption.start);
+          const end = Number(caption.end);
+          caption.start = start || 0;
+          caption.end = end > start ? end : caption.start + 0.1;
+          caption.text = String(caption.text || "");
+          caption.reviews ||= [];
+        }
+        captions.sort((a, b) => a.start - b.start);
+        captions.forEach((caption, index) => { caption.index = index + 1; });
         selectedIndex = Math.max(0, Math.min(selectedIndex, captions.length - 1));
       }
 
