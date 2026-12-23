@@ -252,6 +252,11 @@
       }
 
       #youtube-url,
+      .review-note { margin-top: 8px; padding: 10px 12px; background: #fff7dd; border: 1px solid #e5c572; border-radius: 8px; color: #49370d; font-size: 0.9rem; overflow-wrap: anywhere; }
+      .review-note strong { display: block; }
+      .review-note p { margin: 4px 0; white-space: pre-wrap; }
+      .review-note .review-applied { color: #315c49; }
+      #review-summary { margin: 0; }
       #subtitle-file {
         min-height: 44px;
         font-size: 16px;
@@ -674,6 +679,11 @@
             <span>字幕ファイル</span>
             <input id="subtitle-file" type="file" accept=".srt,.json,.txt" required />
           </label>
+          <label>
+            <span>確認用一覧（任意・Excel）</span>
+            <input id="review-file" type="file" accept=".xlsx" />
+          </label>
+          <p class="hint">Claudeが作成した確認用一覧を選ぶと、対応する字幕の横に修正候補を表示します。字幕と同じ動画の一覧を選んでください。</p>
           <div class="actions">
             <button id="open-editor" type="submit">編集を開く</button>
           </div>
@@ -751,6 +761,8 @@
         <div class="editor-grid">
           <div class="stack">
             <h2>字幕の編集</h2>
+            <p id="review-summary" class="hint" role="status" hidden></p>
+            <button id="next-review" class="secondary" type="button" hidden>次の要確認へ</button>
             <div class="reading-selection-toolbar">
               <button id="reading-from-selection" class="secondary" type="button">選択した文字の読み方を調べる</button>
               <button id="reading-proofread-row" class="secondary" type="button">ふりがな・校正候補</button>
@@ -781,10 +793,14 @@
       </section>
     </main>
 
+    <script src="./vendor/sheetjs/xlsx.full.min.js"></script>
     <script>
       const youtubeForm = document.querySelector("#youtube-form");
       const youtubeUrl = document.querySelector("#youtube-url");
       const subtitleFile = document.querySelector("#subtitle-file");
+      const reviewFile = document.querySelector("#review-file");
+      const reviewSummary = document.querySelector("#review-summary");
+      const nextReview = document.querySelector("#next-review");
       const statusBox = document.querySelector("#status");
       const youtubeContainer = document.querySelector("#youtube-player");
       const youtubeError = document.querySelector("#youtube-error");
@@ -984,6 +1000,7 @@
               ? Number(caption.end)
               : (Number(caption.start) || 0) + 0.1,
             text: String(caption.text || ""),
+            reviews: caption.reviews || [],
           }))
           .sort((a, b) => a.start - b.start)
           .map((caption, index) => ({ ...caption, index: index + 1 }));
@@ -1267,6 +1284,77 @@
         refresh();
       }
 
+      function attachReviewNotes(cell, caption) {
+        for (const review of caption.reviews || []) {
+          const note = document.createElement("div");
+          note.className = "review-note";
+          const title = document.createElement("strong");
+          title.textContent = review.kind === "要確認" ? "要確認" : "自動修正の記録（確認してください）";
+          note.append(title);
+          for (const [label, value] of [["元の字幕", review.original], ["修正候補", review.suggestion], ["理由", review.reason]]) {
+            if (!value) continue;
+            const paragraph = document.createElement("p");
+            paragraph.textContent = `${label}：${value}`;
+            note.append(paragraph);
+          }
+          cell.append(note);
+        }
+      }
+
+      function loadReviewWorkbook(buffer) {
+        if (typeof XLSX === "undefined") throw new Error("Excelを読み込む機能を利用できません。ページを再読み込みしてください。");
+        const book = XLSX.read(buffer, { type: "array", cellDates: false });
+        const all = [];
+        for (const kind of ["要確認", "自動修正"]) {
+          const sheet = book.Sheets[kind];
+          if (!sheet) continue;
+          const rows = XLSX.utils.sheet_to_json(sheet, { header: 1, raw: false, defval: "" });
+          const header = rows.shift()?.map((value) => String(value).trim()) || [];
+          const find = (...names) => header.findIndex((value) => names.includes(value));
+          const columns = { number: find("番号"), time: find("開始時刻", "時刻"), original: find("元の字幕", "修正前"), suggestion: find("修正候補", "修正後"), reason: find("理由") };
+          if (columns.time < 0 || columns.original < 0 || columns.suggestion < 0) throw new Error(`${kind}シートの列名を確認してください（開始時刻、元の字幕／修正前、修正候補／修正後）。`);
+          for (const row of rows) {
+            const original = String(row[columns.original] || "").trim();
+            const suggestion = String(row[columns.suggestion] || "").trim();
+            const time = String(row[columns.time] || "").trim();
+            if (!time && !original && !suggestion) continue;
+            const timeMatch = time.match(/^(?:(\d+):)?(\d{1,2}):(\d{2})(?:[,.](\d{1,3}))?$/);
+            const start = timeMatch ? Number(timeMatch[1] || 0) * 3600 + Number(timeMatch[2]) * 60 + Number(timeMatch[3]) + Number((timeMatch[4] || "0").padEnd(3, "0")) / 1000 : NaN;
+            all.push({ kind, number: Number(row[columns.number]), start, original, suggestion, reason: columns.reason < 0 ? "" : String(row[columns.reason] || "") });
+          }
+        }
+        if (!book.Sheets["要確認"] && !book.Sheets["自動修正"]) throw new Error("『要確認』または『自動修正』シートが見つかりません。");
+        return all;
+      }
+
+      function matchReviewNotes(reviews) {
+        captions.forEach((caption) => { caption.reviews = []; });
+        let matched = 0;
+        for (const review of reviews) {
+          const corrected = reviews.find((entry) => entry.kind === "自動修正" && entry.original === review.original && Math.abs(entry.start - review.start) < 0.0011);
+          const candidates = captions.filter((caption) => Number.isFinite(review.start) && Math.abs(caption.start - review.start) < 0.0011 && [review.original, review.suggestion, corrected?.suggestion].includes(caption.text.trim()));
+          if (candidates.length === 1) { candidates[0].reviews.push(review); matched++; }
+        }
+        reviewSummary.hidden = false;
+        nextReview.hidden = !captions.some((caption) => caption.reviews.some((review) => review.kind === "要確認"));
+        reviewSummary.textContent = `確認用一覧：${matched}件を表示${reviews.length - matched ? `、${reviews.length - matched}件は時刻または本文が一致せず表示できません` : ""}。候補は音声を聞いて確認してください。`;
+      }
+
+      nextReview.addEventListener("click", () => {
+        if (!captions.length) return;
+        for (let offset = 1; offset <= captions.length; offset++) {
+          const index = (selectedIndex + offset) % captions.length;
+          if (!captions[index].reviews?.some((review) => review.kind === "要確認")) continue;
+          selectedIndex = index;
+          const rows = captionRows.querySelectorAll("tr");
+          captionRows.querySelector(".is-selected")?.classList.remove("is-selected");
+          rows[index]?.classList.add("is-selected");
+          rows[index]?.scrollIntoView({ behavior: "smooth", block: "center" });
+          rows[index]?.querySelector("textarea")?.focus({ preventScroll: true });
+          return;
+        }
+      });
+
       function renderRows() {
         normalizeCaptions();
         editorHelp.hidden = captions.length === 0;
@@ -1332,6 +1420,7 @@
             caption.text = textArea.value;
           });
           textCell.append(textArea);
+          attachReviewNotes(textCell, caption);
           attachFillerCandidates(textCell, textArea);
           textArea.addEventListener("focus", () => {
             attachDictionary(textCell, textArea, caption);
@@ -1410,6 +1499,15 @@
             selectedIndex = 0;
           }
 
+          normalizeCaptions();
+          if (reviewFile.files[0]) {
+            const reviews = loadReviewWorkbook(await reviewFile.files[0].arrayBuffer());
+            matchReviewNotes(reviews);
+          } else {
+            captions.forEach((caption) => { caption.reviews = []; });
+            reviewSummary.hidden = true;
+            nextReview.hidden = true;
+          }
           const id = explicitId || loadedVideoId;
           if (id) {
             openYouTube(id);
