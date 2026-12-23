@@ -10,18 +10,55 @@
   const kana = panel.querySelector("#reading-kana");
   const registration = panel.querySelector("#reading-register-toggle");
   const addCandidate = panel.querySelector("#reading-add-candidate");
+  const dictionaryFile = panel.querySelector("#reading-dictionary-file");
+  const dictionaryCount = panel.querySelector("#reading-dictionary-count");
+  const dictionaryStatus = panel.querySelector("#reading-dictionary-status");
+  const dictionaryExport = panel.querySelector("#reading-dictionary-export");
+  const dictionaryImport = panel.querySelector("#reading-dictionary-import");
+  const dictionaryFormat = "jump-caption-reading-dictionary";
   const storageKey = "jump-caption-reading-dictionary-v1";
   const containsKanji = /[\p{Script=Han}々〆]/u;
   const toHiragana = value => value.normalize("NFKC").replace(/[ァ-ヶ]/g, char =>
     String.fromCharCode(char.charCodeAt(0) - 0x60));
   const toKatakana = value => value.replace(/[ぁ-ゖ]/g, char =>
     String.fromCharCode(char.charCodeAt(0) + 0x60));
+  function normalizeEntries(source) {
+    if (!Array.isArray(source)) throw new Error("用語一覧がありません。");
+    const terms = new Map();
+    for (const entry of source) {
+      if (typeof entry?.term !== "string" || !entry.term.trim() ||
+          !Array.isArray(entry.readings) || !entry.readings.length ||
+          entry.readings.some(reading => typeof reading !== "string" ||
+            !/^[ぁ-ゖー・\s]+$/u.test(toHiragana(reading.trim())))) {
+        throw new Error("用語または読み方の形式が正しくありません。");
+      }
+      const word = entry.term.trim();
+      const readings = entry.readings.map(reading => toHiragana(reading.trim()));
+      terms.set(word, [...new Set([...(terms.get(word) || []), ...readings])]);
+    }
+    return [...terms].map(([term, readings]) => ({ term, readings }));
+  }
+
+  function loadEntries() {
+    return normalizeEntries(JSON.parse(localStorage.getItem(storageKey) || "[]"));
+  }
+
   let entries = [];
   try {
-    const saved = JSON.parse(localStorage.getItem(storageKey) || "[]");
-    entries = saved.filter(entry => typeof entry.term === "string" && entry.term &&
-      Array.isArray(entry.readings) && entry.readings.every(reading => typeof reading === "string" && reading));
+    entries = loadEntries();
   } catch { /* Search remains available when storage is unavailable. */ }
+
+  function updateDictionaryCount() {
+    dictionaryCount.textContent = `登録済みの用語：${entries.length}件`;
+  }
+
+  function saveEntries(next) {
+    localStorage.setItem(storageKey, JSON.stringify(next));
+    entries = next;
+    updateDictionaryCount();
+  }
+
+  updateDictionaryCount();
   let worker;
   let ready = false;
   let serial = 0;
@@ -212,17 +249,76 @@
       status.textContent = "用語と、ひらがなまたはカタカナの読み方を入力してください。";
       return;
     }
-    const previous = addCandidate.checked ? entries.find(entry => entry.term === word) : undefined;
-    const next = [...entries.filter(entry => entry.term !== word),
-      { term: word, readings: [...new Set([...(previous?.readings || []), reading])] }];
     try {
-      localStorage.setItem(storageKey, JSON.stringify(next));
-      entries = next;
+      const current = loadEntries();
+      const previous = addCandidate.checked ? current.find(entry => entry.term === word) : undefined;
+      const next = [...current.filter(entry => entry.term !== word),
+        { term: word, readings: [...new Set([...(previous?.readings || []), reading])] }];
+      saveEntries(next);
       form.hidden = true;
       search();
       status.textContent = "このブラウザの辞書に登録しました。";
     } catch {
       status.textContent = "辞書に保存できませんでした。";
     }
+  });
+  dictionaryExport.addEventListener("click", () => {
+    try {
+      const current = loadEntries();
+      const payload = { format: dictionaryFormat, version: 1, entries: current };
+      const blob = new Blob([JSON.stringify(payload, null, 2) + "\n"], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      const date = new Date();
+      const day = [date.getFullYear(), String(date.getMonth() + 1).padStart(2, "0"),
+        String(date.getDate()).padStart(2, "0")].join("-");
+      link.download = `history-reading-dictionary-${day}.json`;
+      document.body.append(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      dictionaryStatus.textContent = `${current.length}件の辞書を書き出しました。`;
+    } catch {
+      dictionaryStatus.textContent = "辞書を書き出せませんでした。";
+    }
+  });
+
+  dictionaryImport.addEventListener("click", () => dictionaryFile.click());
+  dictionaryFile.addEventListener("change", async () => {
+    const file = dictionaryFile.files[0];
+    if (!file) return;
+    dictionaryImport.disabled = true;
+    try {
+      const payload = JSON.parse(await file.text());
+      if (payload?.format !== dictionaryFormat || payload.version !== 1) {
+        throw new Error("このツールで書き出した辞書JSONを選んでください。");
+      }
+      const incoming = normalizeEntries(payload.entries);
+      const current = loadEntries();
+      const merged = normalizeEntries([...current, ...incoming]);
+      const previous = new Map(current.map(entry => [entry.term, new Set(entry.readings)]));
+      const addedTerms = merged.length - current.length;
+      const addedReadings = merged.reduce((count, entry) => count +
+        entry.readings.filter(reading => !previous.get(entry.term)?.has(reading)).length, 0);
+      saveEntries(merged);
+      search();
+      dictionaryStatus.textContent =
+        `${incoming.length}件を取り込みました。追加用語 ${addedTerms}件、追加読み方 ${addedReadings}件。登録済み合計 ${merged.length}件。`;
+    } catch (error) {
+      dictionaryStatus.textContent = `辞書を取り込めませんでした。 ${error.message || "ファイルを確認してください。"}`;
+    } finally {
+      dictionaryFile.value = "";
+      dictionaryImport.disabled = false;
+    }
+  });
+
+  window.addEventListener("storage", event => {
+    if (event.key !== storageKey && event.key !== null) return;
+    try {
+      entries = loadEntries();
+      updateDictionaryCount();
+      if (panel.open) search();
+    } catch { /* Keep the current dictionary if the new data cannot be read. */ }
   });
 })();

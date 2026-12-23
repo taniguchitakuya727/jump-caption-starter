@@ -668,6 +668,17 @@
                 <button type="submit">辞書に登録</button>
                 <p class="hint">同じ用語を登録すると読み方を更新します。辞書はこのブラウザに保存されます。</p>
               </form>
+              <details class="reading-dictionary-sharing">
+                <summary>歴史用語辞書の共有</summary>
+                <p class="hint" id="reading-dictionary-count"></p>
+                <div class="actions">
+                  <button id="reading-dictionary-export" class="secondary" type="button">辞書を書き出す</button>
+                  <button id="reading-dictionary-import" class="secondary" type="button">辞書を取り込む</button>
+                  <input id="reading-dictionary-file" type="file" accept=".json,application/json" hidden />
+                </div>
+                <p class="hint">JSONファイルを相手に渡し、取り込むと登録済みの辞書に追加されます。同じ用語の異なる読み方は両方残ります。</p>
+                <p id="reading-dictionary-status" class="hint" role="status"></p>
+              </details>
             </details>
             <aside class="workspace-help hint" aria-label="字幕エディタの使い方">
               <strong>使い方</strong>
