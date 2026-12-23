@@ -347,6 +347,80 @@
         min-height: 76px;
       }
 
+      .reading-search {
+        margin-top: 8px;
+        padding: 8px 12px;
+        background: #fff;
+        border-radius: 8px;
+        border: 1px solid var(--line);
+        min-width: 0;
+      }
+
+      .reading-search summary {
+        cursor: pointer;
+        color: var(--accent-strong);
+        font-weight: 600;
+        padding: 4px 0;
+      }
+
+      .reading-search label {
+        display: block;
+        font-size: 0.85rem;
+      }
+
+      .reading-search input[type="text"] {
+        width: 100%;
+        min-height: 36px;
+        padding: 6px;
+        font-size: 16px;
+        border: 1px solid var(--line);
+        border-radius: 4px;
+      }
+
+      .reading-search .actions {
+        flex-wrap: wrap;
+        gap: 6px;
+        margin: 6px 0;
+      }
+
+      .reading-search button {
+        min-height: 36px;
+        padding: 5px 9px;
+        font-size: 0.85rem;
+      }
+
+      .reading-search output {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        overflow-wrap: anywhere;
+        padding: 6px 0;
+      }
+
+      .reading-search output span { max-width: 100%; }
+      .reading-search output small {
+        display: block;
+        font-size: 0.69rem;
+        color: var(--muted);
+      }
+
+      .reading-search output span:has(small) {
+        padding: 2px 5px;
+        border-radius: 4px;
+        background: #eef4f4;
+      }
+
+      .editing-workspace .media-region {
+        overflow-y: auto;
+        min-height: 0;
+      }
+
+      @media (orientation: portrait), (max-width: 679px) {
+        .editing-workspace .media-region {
+          max-height: 56dvh;
+        }
+      }
+
       .workspace-help {
         display: none;
       }
@@ -570,6 +644,31 @@
               <p id="youtube-error" class="status error" role="status" hidden></p>
             </div>
             <a id="youtube-fallback" target="_blank" rel="noopener" hidden>YouTubeで開く</a>
+            <details class="reading-search" id="reading-search">
+              <summary>漢字・歴史用語の読み仮名検索</summary>
+              <label for="reading-input">漢字・熟語・文章</label>
+              <input id="reading-input" type="text" maxlength="500" placeholder="調べたい言葉を入力" />
+              <div class="actions">
+                <label><input type="radio" name="reading-format" value="hiragana" checked /> ひらがな</label>
+                <label><input type="radio" name="reading-format" value="katakana" /> カタカナ</label>
+              </div>
+              <output id="reading-output" aria-label="読み仮名" aria-live="polite"></output>
+              <p id="reading-status" class="hint" role="status"></p>
+              <div class="actions">
+                <button id="reading-copy" class="secondary" type="button" disabled>コピー</button>
+                <button id="reading-clear" class="secondary" type="button">クリア</button>
+                <button id="reading-register-toggle" class="secondary" type="button">読み方を登録</button>
+              </div>
+              <form id="reading-register" hidden>
+                <label for="reading-term">用語</label>
+                <input id="reading-term" type="text" maxlength="100" required />
+                <label for="reading-kana">確認した読み方</label>
+                <input id="reading-kana" type="text" maxlength="200" required />
+                <label><input id="reading-add-candidate" type="checkbox" /> 別の読み方として追加する</label>
+                <button type="submit">辞書に登録</button>
+                <p class="hint">同じ用語を登録すると読み方を更新します。辞書はこのブラウザに保存されます。</p>
+              </form>
+            </details>
             <aside class="workspace-help hint" aria-label="字幕エディタの使い方">
               <strong>使い方</strong>
               <ol>
@@ -1330,5 +1429,6 @@
 
       renderRows();
     </script>
+    <script src="reading-search.js"></script>
   </body>
 </html>
